@@ -23,3 +23,22 @@ Some premade strategies are listed below:
 
 ## `multiple_coins`
 The bot is less likely to get stuck
+
+## `mood`
+The default strategy with one extra check: it does not buy a coin while the news and social mood around it is very
+bearish. If the best coin to jump to is filtered out, it takes the next profitable one, or stays where it is.
+
+The mood is the daily [AssetFeed](https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=binance-trade-bot) sentiment index, from 0 (very bearish) to 100
+(very bullish). It is not a price and not a trading signal. Set `strategy=mood` and your key in the environment:
+
+```shell
+export ASSETFEED_API_KEY=your_key
+export MOOD_THRESHOLD=20  # optional, skip coins at or below this value
+```
+
+- The data is daily and can lag by a day or two. The latest value among the last three days of the series is used.
+- A coin with no recent value, an API error or no key means no filtering: the bot behaves like `default`.
+- Only coins the bot is about to buy are looked up, and the answer is cached for 12 hours.
+- The first purchase made when `current_coin` is empty is not filtered.
+- `backtest.py` ignores the filter.
+- Mood values are written to the local log only. They are not sent as Apprise notifications.
