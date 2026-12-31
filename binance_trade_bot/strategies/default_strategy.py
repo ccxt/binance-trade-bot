@@ -49,7 +49,14 @@ class Strategy(AutoTrader):
         if self.db.get_current_coin() is None:
             current_coin_symbol = self.config.CURRENT_COIN_SYMBOL
             if not current_coin_symbol:
-                current_coin_symbol = random.choice(self.config.SUPPORTED_COIN_LIST)
+                tradable_coins = [
+                    symbol
+                    for symbol in self.config.SUPPORTED_COIN_LIST
+                    if self.manager.get_ticker_price(symbol + self.config.BRIDGE.symbol) is not None
+                ]
+                if not tradable_coins:
+                    sys.exit("***\nERROR!\nNone of the supported coins can be traded against the bridge coin\n***")
+                current_coin_symbol = random.choice(tradable_coins)
 
             self.logger.info(f"Setting initial coin to {current_coin_symbol}")
 
