@@ -59,7 +59,7 @@ The bot jumps between a configured set of coins on the condition that it does no
 
 ### Install Python dependencies
 
-Run the following line in the terminal: `pip install -r requirements.txt`.
+The bot needs Python 3.11 or newer. Run the following line in the terminal: `pip install -r requirements.txt`.
 
 ### Create user configuration
 
@@ -131,16 +131,16 @@ python -m binance_trade_bot
 
 ### Docker
 
-The official image is available [here](https://hub.docker.com/r/edeng23/binance-trade-bot) and will update on every new change.
+Build the image and start the bot, its API and the SQLite browser:
 
 ```shell
-docker-compose up
+docker compose up --build
 ```
 
 If you only want to start the SQLite browser
 
 ```shell
-docker-compose up -d sqlitebrowser
+docker compose up -d sqlitebrowser
 ```
 
 ## Backtesting

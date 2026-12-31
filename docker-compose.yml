@@ -2,7 +2,8 @@ version: "3"
 
 services:
   crypto-trading:
-    image: edeng23/binance-trade-bot
+    build: .
+    image: binance-trade-bot
     container_name: binance_trader
     working_dir: /app
     volumes:
@@ -16,7 +17,7 @@ services:
       - PYTHONUNBUFFERED=1
 
   api:
-    image: edeng23/binance-trade-bot
+    image: binance-trade-bot
     container_name: binance_trader_api
     working_dir: /app
     volumes:
@@ -25,7 +26,7 @@ services:
       - ./logs:/app/logs
     ports:
       - 5123:5123
-    command: gunicorn binance_trade_bot.api_server:app -k eventlet -w 1 --threads 1 -b 0.0.0.0:5123
+    command: gunicorn binance_trade_bot.api_server:app -w 1 --threads 100 -b 0.0.0.0:5123
     depends_on:
       - crypto-trading
 
