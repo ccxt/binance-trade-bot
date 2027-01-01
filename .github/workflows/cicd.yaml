@@ -52,3 +52,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
           tags: ${{ github.repository }}:latest
+          # the ARM build compiles some packages under emulation, which takes long
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
