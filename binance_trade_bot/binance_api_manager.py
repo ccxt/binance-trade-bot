@@ -15,7 +15,7 @@ from .models import Coin
 
 
 class BinanceAPIManager:
-    def __init__(self, config: Config, db: Database, logger: Logger, testnet = False):
+    def __init__(self, config: Config, db: Database, logger: Logger, testnet=False):
         # initializing the client class calls `ping` API endpoint, verifying the connection
         self.binance_client = Client(
             config.BINANCE_API_KEY,
@@ -43,20 +43,20 @@ class BinanceAPIManager:
     @cached(cache=TTLCache(maxsize=1, ttl=43200))
     def get_trade_fees(self) -> Dict[str, float]:
         if not self.testnet:
-            return {ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()}
-
+            return {
+                ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()
+            }
 
         ## testnet does not provide trade fee API, emulating it
         exchange_info = self.binance_client.get_exchange_info()
         symbols = exchange_info["symbols"]
-        return {
-            symbol["symbol"]: 0.001
-            for symbol in symbols
-        }
-
+        return {symbol["symbol"]: 0.001 for symbol in symbols}
 
     @cached(cache=TTLCache(maxsize=1, ttl=60))
     def get_using_bnb_for_fees(self):
+        if self.config.BINANCE_TLD == "us":
+            # binance.us has no endpoint for this setting, assume the full fee
+            return False
         return self.binance_client.get_bnb_burn_spot_margin()["spotBNBBurn"]
 
     def get_fee(self, origin_coin: Coin, target_coin: Coin, selling: bool):
@@ -143,11 +143,11 @@ class BinanceAPIManager:
                 time.sleep(1)
         return None
 
-    def get_symbol_filter(self, origin_symbol: str, target_symbol: str, filter_type: str):
+    def get_symbol_filter(self, origin_symbol: str, target_symbol: str, *filter_types: str):
         return next(
             _filter
             for _filter in self.binance_client.get_symbol_info(origin_symbol + target_symbol)["filters"]
-            if _filter["filterType"] == filter_type
+            if _filter["filterType"] in filter_types
         )
 
     @cached(cache=TTLCache(maxsize=2000, ttl=43200))
@@ -159,7 +159,9 @@ class BinanceAPIManager:
 
     @cached(cache=TTLCache(maxsize=2000, ttl=43200))
     def get_min_notional(self, origin_symbol: str, target_symbol: str):
-        return float(self.get_symbol_filter(origin_symbol, target_symbol, "NOTIONAL")["minNotional"])
+        # binance.com calls this filter NOTIONAL, binance.us calls it MIN_NOTIONAL
+        notional_filter = self.get_symbol_filter(origin_symbol, target_symbol, "NOTIONAL", "MIN_NOTIONAL")
+        return float(notional_filter["minNotional"])
 
     def _wait_for_order(
         self, order_id, origin_symbol: str, target_symbol: str
