@@ -42,27 +42,30 @@ class BinanceCache:  # pylint: disable=too-few-public-methods
 
 
 class OrderGuard:
+    """
+    Holds back _fetch_pending_orders from the moment an order is sent until its id is known
+    """
+
     def __init__(self, pending_orders: Set[Tuple[str, int]], mutex: threading.Lock):
         self.pending_orders = pending_orders
         self.mutex = mutex
-        # lock immediately because OrderGuard
-        # should be entered and put tag that shouldn't be missed
-        self.mutex.acquire()
         self.tag = None
 
     def set_order(self, origin_symbol: str, target_symbol: str, order_id: int):
         self.tag = (origin_symbol + target_symbol, order_id)
+        self.pending_orders.add(self.tag)
+        self.mutex.release()
 
     def __enter__(self):
-        try:
-            if self.tag is None:
-                raise Exception("OrderGuard wasn't properly set")
-            self.pending_orders.add(self.tag)
-        finally:
-            self.mutex.release()
+        self.mutex.acquire()
+        return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.pending_orders.remove(self.tag)
+        if self.tag is None:
+            # the order was never placed
+            self.mutex.release()
+        else:
+            self.pending_orders.remove(self.tag)
 
 
 class BinanceStreamManager:

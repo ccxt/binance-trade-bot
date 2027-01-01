@@ -7,7 +7,7 @@ from binance.client import Client
 from binance.exceptions import BinanceAPIException
 from cachetools import TTLCache, cached
 
-from .binance_stream_manager import BinanceCache, BinanceOrder, BinanceStreamManager, OrderGuard
+from .binance_stream_manager import BinanceCache, BinanceOrder, BinanceStreamManager
 from .config import Config
 from .database import Database
 from .logger import Logger
@@ -15,7 +15,7 @@ from .models import Coin
 
 
 class BinanceAPIManager:
-    def __init__(self, config: Config, db: Database, logger: Logger, testnet = False):
+    def __init__(self, config: Config, db: Database, logger: Logger, testnet=False):
         # initializing the client class calls `ping` API endpoint, verifying the connection
         self.binance_client = Client(
             config.BINANCE_API_KEY,
@@ -43,17 +43,14 @@ class BinanceAPIManager:
     @cached(cache=TTLCache(maxsize=1, ttl=43200))
     def get_trade_fees(self) -> Dict[str, float]:
         if not self.testnet:
-            return {ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()}
-
+            return {
+                ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()
+            }
 
         ## testnet does not provide trade fee API, emulating it
         exchange_info = self.binance_client.get_exchange_info()
         symbols = exchange_info["symbols"]
-        return {
-            symbol["symbol"]: 0.001
-            for symbol in symbols
-        }
-
+        return {symbol["symbol"]: 0.001 for symbol in symbols}
 
     @cached(cache=TTLCache(maxsize=1, ttl=60))
     def get_using_bnb_for_fees(self):
@@ -161,7 +158,7 @@ class BinanceAPIManager:
     def get_min_notional(self, origin_symbol: str, target_symbol: str):
         return float(self.get_symbol_filter(origin_symbol, target_symbol, "NOTIONAL")["minNotional"])
 
-    def _wait_for_order(
+    def wait_for_order(
         self, order_id, origin_symbol: str, target_symbol: str
     ) -> Optional[BinanceOrder]:  # pylint: disable=unsubscriptable-object
         while True:
@@ -216,12 +213,6 @@ class BinanceAPIManager:
 
         self.logger.debug(f"Order filled: {order_status}")
         return order_status
-
-    def wait_for_order(
-        self, order_id, origin_symbol: str, target_symbol: str, order_guard: OrderGuard
-    ) -> Optional[BinanceOrder]:  # pylint: disable=unsubscriptable-object
-        with order_guard:
-            return self._wait_for_order(order_id, origin_symbol, target_symbol)
 
     def _should_cancel_order(self, order_status):
         minutes = (time.time() - order_status.time / 1000) / 60
@@ -284,27 +275,19 @@ class BinanceAPIManager:
 
         self.logger.info(f"BUY QTY {order_quantity}")
 
-        # Try to buy until successful
-        order = None
-        order_guard = self.stream_manager.acquire_order_guard()
-        while order is None:
-            try:
-                order = self.binance_client.order_limit_buy(
-                    symbol=origin_symbol + target_symbol,
-                    quantity=order_quantity_s,
-                    price=from_coin_price_s,
-                )
-                self.logger.info(order)
-            except BinanceAPIException as e:
-                self.logger.info(e)
-                time.sleep(1)
-            except Exception as e:  # pylint: disable=broad-except
-                self.logger.warning(f"Unexpected Error: {e}")
+        with self.stream_manager.acquire_order_guard() as order_guard:
+            # If Binance rejects the order, retry() starts over with a fresh price and balance
+            order = self.binance_client.order_limit_buy(
+                symbol=origin_symbol + target_symbol,
+                quantity=order_quantity_s,
+                price=from_coin_price_s,
+            )
+            order_guard.set_order(origin_symbol, target_symbol, int(order["orderId"]))
+            self.logger.info(order)
 
-        trade_log.set_ordered(origin_balance, target_balance, order_quantity)
+            trade_log.set_ordered(origin_balance, target_balance, order_quantity)
 
-        order_guard.set_order(origin_symbol, target_symbol, int(order["orderId"]))
-        order = self.wait_for_order(order["orderId"], origin_symbol, target_symbol, order_guard)
+            order = self.wait_for_order(order["orderId"], origin_symbol, target_symbol)
 
         if order is None:
             return None
@@ -347,23 +330,20 @@ class BinanceAPIManager:
         self.logger.info(f"Selling {order_quantity} of {origin_symbol}")
 
         self.logger.info(f"Balance is {origin_balance}")
-        order = None
-        order_guard = self.stream_manager.acquire_order_guard()
-        while order is None:
+        with self.stream_manager.acquire_order_guard() as order_guard:
             # Should sell at calculated price to avoid lost coin
             order = self.binance_client.order_limit_sell(
                 symbol=origin_symbol + target_symbol,
-                quantity=(order_quantity_s),
+                quantity=order_quantity_s,
                 price=from_coin_price_s,
             )
+            order_guard.set_order(origin_symbol, target_symbol, int(order["orderId"]))
+            self.logger.info("order")
+            self.logger.info(order)
 
-        self.logger.info("order")
-        self.logger.info(order)
+            trade_log.set_ordered(origin_balance, target_balance, order_quantity)
 
-        trade_log.set_ordered(origin_balance, target_balance, order_quantity)
-
-        order_guard.set_order(origin_symbol, target_symbol, int(order["orderId"]))
-        order = self.wait_for_order(order["orderId"], origin_symbol, target_symbol, order_guard)
+            order = self.wait_for_order(order["orderId"], origin_symbol, target_symbol)
 
         if order is None:
             return None
