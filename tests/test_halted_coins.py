@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from binance_trade_bot.binance_api_manager import MARKET_STATUS_TTL, BinanceAPIManager
-from binance_trade_bot.models import Coin
+from binance_trade_bot.models import Coin, Pair
 from binance_trade_bot.strategies import get_strategy
 
 
@@ -54,6 +54,20 @@ class HaltedCoinsTest(unittest.TestCase):
             self.manager.buy_alt = MagicMock()
             get_strategy("default")(self.manager, database, MagicMock(), config).initialize_current_coin()
             database.set_current_coin.assert_called_once_with("ADA")
+
+    def test_halted_coin_is_not_a_jump_target(self):
+        config = MagicMock(BRIDGE=Coin("USDT"), USE_MARGIN="no", SCOUT_MULTIPLIER=5)
+        self.manager.get_fee = MagicMock(return_value=0.001)
+        self.manager.cache.ticker_values["TRXUSDT"] = 0.25
+        database = MagicMock()
+        # the halted coin would win, its last price is far below the one it had when the pair was initialized
+        database.get_pairs_from.return_value = [
+            Pair(Coin("TRX"), Coin("XMR"), 0.0001),
+            Pair(Coin("TRX"), Coin("ADA"), 0.4),
+        ]
+        trader = get_strategy("default")(self.manager, database, MagicMock(), config)
+        ratios = trader._get_ratios(Coin("TRX"), 0.25)  # pylint: disable=protected-access
+        self.assertEqual([pair.to_coin.symbol for pair in ratios], ["ADA"])
 
 
 if __name__ == "__main__":
