@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from binance_trade_bot.binance_api_manager import BinanceAPIManager
+from binance_trade_bot.models import Coin
 
 
 class BinanceUsTest(unittest.TestCase):
@@ -29,6 +30,13 @@ class BinanceUsTest(unittest.TestCase):
         self.assertFalse(manager.get_using_bnb_for_fees())
         client.get_bnb_burn_spot_margin.assert_not_called()
         self.assertTrue(self.make_manager("com", [])[0].get_using_bnb_for_fees())
+
+    def test_full_fee_is_used_on_binance_us(self):
+        manager, client = self.make_manager("us", [])
+        client.get_trade_fee.return_value = [{"symbol": "ADAUSDT", "takerCommission": "0.0002"}]
+        client.get_bnb_burn_spot_margin.side_effect = Exception("404 Not Found: /sapi/v1/bnbBurn")
+        for selling in (True, False):
+            self.assertEqual(manager.get_fee(Coin("ADA"), Coin("USDT"), selling), 0.0002)
 
 
 if __name__ == "__main__":
