@@ -144,6 +144,13 @@ def pairs():
         return jsonify([pair.info() for pair in all_pairs])
 
 
+@socketio.on("connect", namespace="/frontend")
+def handle_frontend_connect():
+    """
+    Clients can only connect to a namespace that has a handler
+    """
+
+
 @socketio.on("update", namespace="/backend")
 def handle_my_custom_event(json):
     emit("update", json, namespace="/frontend", broadcast=True)

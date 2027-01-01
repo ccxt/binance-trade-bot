@@ -146,7 +146,8 @@ class BinanceStreamManager:
             stream_signal = self.bw_api_manager.pop_stream_signal_from_stream_signal_buffer()
             stream_data = self.bw_api_manager.pop_stream_data_from_stream_buffer()
 
-            if stream_signal is not False:
+            # The library returns None or False when a buffer is empty, depending on its version
+            if stream_signal:
                 signal_type = stream_signal["type"]
                 stream_id = stream_signal["stream_id"]
                 if signal_type == "CONNECT":
@@ -155,9 +156,9 @@ class BinanceStreamManager:
                         self.logger.debug("Connect for userdata arrived", False)
                         self._fetch_pending_orders()
                         self._invalidate_balances()
-            if stream_data is not False:
+            if stream_data:
                 self._process_stream_data(stream_data)
-            if stream_data is False and stream_signal is False:
+            if not stream_data and not stream_signal:
                 time.sleep(0.01)
 
     def _process_stream_data(self, stream_data):

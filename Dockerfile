@@ -1,13 +1,10 @@
-FROM --platform=$BUILDPLATFORM python:3.8 as builder
+# The full image has the compiler that some packages need where they have no prebuilt wheel, such as on ARM
+FROM python:3.12 AS builder
 
-WORKDIR /install
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-RUN apt-get update && apt-get install -y rustc
-
-COPY requirements.txt /requirements.txt
-RUN pip install --prefix=/install -r /requirements.txt
-
-FROM python:3.13.2-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
