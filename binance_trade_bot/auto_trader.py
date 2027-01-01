@@ -113,7 +113,7 @@ class AutoTrader:
             optional_coin_price = self.manager.get_ticker_price(pair.to_coin + self.config.BRIDGE)
 
             if optional_coin_price is None:
-                self.logger.info(f"Skipping scouting... optional coin {pair.to_coin + self.config.BRIDGE} not found")
+                self.logger.debug(f"Skipping scouting... optional coin {pair.to_coin + self.config.BRIDGE} not found")
                 continue
 
             self.db.log_scout(pair, pair.ratio, coin_price, optional_coin_price)

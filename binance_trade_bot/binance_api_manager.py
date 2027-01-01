@@ -1,7 +1,7 @@
 import math
 import time
 import traceback
-from typing import Dict, Optional
+from typing import Dict, Optional, Set
 
 from binance.client import Client
 from binance.exceptions import BinanceAPIException
@@ -13,9 +13,11 @@ from .database import Database
 from .logger import Logger
 from .models import Coin
 
+MARKET_STATUS_TTL = 600  # seconds
+
 
 class BinanceAPIManager:
-    def __init__(self, config: Config, db: Database, logger: Logger, testnet = False):
+    def __init__(self, config: Config, db: Database, logger: Logger, testnet=False):
         # initializing the client class calls `ping` API endpoint, verifying the connection
         self.binance_client = Client(
             config.BINANCE_API_KEY,
@@ -27,6 +29,9 @@ class BinanceAPIManager:
         self.logger = logger
         self.config = config
         self.testnet = testnet
+
+        self._halted_tickers: Set[str] = set()
+        self._halted_tickers_expire = 0.0
 
         self.cache = BinanceCache()
         self.stream_manager: Optional[BinanceStreamManager] = None
@@ -43,17 +48,14 @@ class BinanceAPIManager:
     @cached(cache=TTLCache(maxsize=1, ttl=43200))
     def get_trade_fees(self) -> Dict[str, float]:
         if not self.testnet:
-            return {ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()}
-
+            return {
+                ticker["symbol"]: float(ticker["takerCommission"]) for ticker in self.binance_client.get_trade_fee()
+            }
 
         ## testnet does not provide trade fee API, emulating it
         exchange_info = self.binance_client.get_exchange_info()
         symbols = exchange_info["symbols"]
-        return {
-            symbol["symbol"]: 0.001
-            for symbol in symbols
-        }
-
+        return {symbol["symbol"]: 0.001 for symbol in symbols}
 
     @cached(cache=TTLCache(maxsize=1, ttl=60))
     def get_using_bnb_for_fees(self):
@@ -93,10 +95,30 @@ class BinanceAPIManager:
         """
         return self.binance_client.get_account()
 
+    def is_halted(self, ticker_symbol: str) -> bool:
+        """
+        Whether the market exists but does not accept orders, for example after a delisting
+        """
+        now = time.monotonic()
+        if now >= self._halted_tickers_expire:
+            try:
+                symbols = self.binance_client.get_exchange_info()["symbols"]
+            except Exception as e:  # pylint: disable=broad-except
+                self.logger.warning(f"Could not update the market status, using the last known one: {e}", False)
+                self._halted_tickers_expire = now + 60
+            else:
+                self._halted_tickers = {symbol["symbol"] for symbol in symbols if symbol["status"] != "TRADING"}
+                self._halted_tickers_expire = now + MARKET_STATUS_TTL
+        return ticker_symbol in self._halted_tickers
+
     def get_ticker_price(self, ticker_symbol: str):
         """
-        Get ticker price of a specific coin
+        Get ticker price of a specific coin, None if it can't be traded
         """
+        # Binance keeps returning the last price of a halted market, which looks like a good deal sooner or later
+        if self.is_halted(ticker_symbol):
+            return None
+
         price = self.cache.ticker_values.get(ticker_symbol, None)
         if price is None and ticker_symbol not in self.cache.non_existent_tickers:
             self.cache.ticker_values = {

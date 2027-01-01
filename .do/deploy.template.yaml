@@ -14,7 +14,7 @@ spec:
       value: "API_SECRET_KEY"
     - key: CURRENT_COIN_SYMBOL
       scope: BUILD_TIME
-      value: "XMR"
+      value: "ADA"
     - key: BRIDGE_SYMBOL
       scope: BUILD_TIME
       value: "USDT"
@@ -38,5 +38,5 @@ spec:
       value: "0"
     - key: SUPPORTED_COIN_LIST
       scope: BUILD_TIME
-      value: "ADA ATOM BAT BTT DASH DOGE EOS ETC ICX IOTA NEO OMG ONT QTUM TRX VET XLM XMR"
+      value: "ADA ATOM BAT BTTC DASH DOGE ETC IOTA NEO ONT QTUM TRX VET XLM"
     name: binance-trade-bot
